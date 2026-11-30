@@ -7,7 +7,7 @@ import { describeIce } from './link.js';
 const STATE_TEXT = {
   idle: '',
   starting: 'Getting a room code…',
-  waiting: 'Waiting for the phone…',
+  waiting: 'Waiting for the phone… (it connects directly, or through the relay if this network blocks that)',
   connecting: 'Phone found — connecting…',
   connected: 'Phone connected',
   reconnecting: 'Lost the phone — waiting for it to come back (is its screen still on?)…',

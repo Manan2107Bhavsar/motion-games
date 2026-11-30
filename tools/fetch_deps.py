@@ -22,6 +22,7 @@ MODELS = {
 LIBS = [
     ("peerjs", "dist/peerjs.min.js", "peerjs.min.js"),
     ("qrcode-generator", "dist/qrcode.mjs", "qrcode.mjs"),
+    ("@supabase/supabase-js", "dist/umd/supabase.js", "supabase.js"),  # Realtime relay fallback
 ]
 # Only the classic (non-"module") WASM build is used; skipping the other halves the size.
 WASM_FILES = {"wasm/vision_wasm_internal.js", "wasm/vision_wasm_internal.wasm"}

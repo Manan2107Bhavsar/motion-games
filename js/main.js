@@ -107,7 +107,9 @@ function frame(now) {
   if (now - fpsT >= 500) { fps = (fpsFrames * 1000) / (now - fpsT); fpsFrames = 0; fpsT = now; }
 
   // Results stopped arriving (camera unplugged, phone locked or disconnected): drop hands.
-  if (app.hands.hands.length && now - app.lastResultAt > HAND_TIMEOUT_MS) app.hands.clear();
+  // The internet relay has more jitter, so it gets a longer grace period.
+  const handTimeout = prefs.source === 'phone' && app.phone.transport === 'relay' ? 700 : HAND_TIMEOUT_MS;
+  if (app.hands.hands.length && now - app.lastResultAt > handTimeout) app.hands.clear();
 
   const { g, og, width: w, height: h } = app;
   app.scene?.update?.(dt, app);
@@ -311,16 +313,22 @@ const pairPanel = new PairPanel({
 });
 
 let wasConnected = false;
+let lastTransport = null;
 app.phone = new PhoneSource({
   onResult,
   onState: (src) => {
     pairPanel.update(src);
     const connected = src.state === 'connected';
+    const via = src.transport === 'relay' ? 'via relay' : 'direct';
     pairPanel.show(prefs.source === 'phone' && !connected);
-    if (prefs.source === 'phone') setConnected(connected, connected ? '● iPhone connected' : 'Waiting for iPhone…');
-    if (connected && !wasConnected) { toast('📱 Phone connected'); applyTrackingPrefs(); }
+    if (prefs.source === 'phone') setConnected(connected, connected ? `● iPhone (${via})` : 'Waiting for iPhone…');
+    if (connected && (!wasConnected || src.transport !== lastTransport)) {
+      toast(`📱 Phone connected — ${via}`);
+      applyTrackingPrefs();
+    }
     if (!connected && wasConnected) { app.hands.clear(); if (src.state !== 'idle') toast('Phone disconnected'); }
     wasConnected = connected;
+    lastTransport = connected ? src.transport : null;
   },
 });
 

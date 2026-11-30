@@ -1,4 +1,9 @@
 // Phone page: run MediaPipe Hand Landmarker on the iPhone and stream landmarks to the PC.
+//
+// Two transports, chosen automatically:
+//   direct - WebRTC data channel (PeerJS signaling + Google STUN): fastest, tried first.
+//   relay  - Supabase Realtime Broadcast over HTTPS: used when the network blocks direct links
+//            (school Wi-Fi). Joined in parallel, so streaming starts within a couple of seconds.
 
 import { Tracker } from '../core/tracker.js';
 import { openCamera, stopCamera } from '../core/camera.js';
@@ -6,6 +11,7 @@ import {
   PEER_PREFIX, iceConfig, loadPeerJs, openLandmarkChannel, encodeFrame, normalizeCode,
   describePeerError, HOTSPOT_TIP, watchIce, describeIce, iceAdvice,
 } from '../net/link.js';
+import { Relay } from '../net/relay.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -18,15 +24,19 @@ const CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
   [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20],
 ];
-const MAX_BUFFERED = 16 * 1024;   // skip frames rather than queue them if the link is slow
+const MAX_BUFFERED = 16 * 1024;   // skip frames rather than queue them if the direct link is slow
 const RETRY_MS = 3000;
 const SIGNAL_TIMEOUT_MS = 12000;  // reaching the PeerJS server
 const LINK_TIMEOUT_MS = 20000;    // direct link to the PC
+const RELAY_IDLE_MS = 1000;       // no hands visible: 1 keep-alive frame per second on the relay
+const RELAY_HELLO_MS = 2000;
 
 let code = normalizeCode(params.get('room'));
 let facing = localStorage.getItem('mg.phone.facing') || 'environment';
 let running = false;
 let peer = null, conn = null, lm = null;
+let relay = null, relayPcSeen = false, relayHelloTimer = 0, lastRelaySend = 0;
+let directGaveUp = false;           // direct failed while the relay works: stop retrying direct
 let seq = 0;
 let sent = 0, sentPerSec = 0;
 let retryTimer = 0;
@@ -48,6 +58,19 @@ function showError(text, tip = true) {
   $('error').hidden = !text;
   $('errText').textContent = text || '';
   $('tip').textContent = text && tip ? HOTSPOT_TIP : '';
+}
+const directOpen = () => lm && lm.readyState === 'open';
+const relayActive = () => relay?.ready && relayPcSeen;
+
+function refreshStatus() {
+  if (!running) return;
+  if (directOpen()) {
+    status('✅ Connected — direct link (fastest)', 'ok');
+    showError('');
+  } else if (relayActive()) {
+    status('✅ Connected via relay (this network blocks direct links, ~60 ms extra)', 'ok');
+    showError('');
+  }
 }
 
 function phoneCameraError(e) {
@@ -128,29 +151,96 @@ function drawPreview(res) {
 
 function onResult(res, tSec) {
   drawPreview(res);
-  if (lm && lm.readyState === 'open' && lm.bufferedAmount < MAX_BUFFERED) {
-    lm.send(encodeFrame(res, {
-      seq: ++seq, ts: tSec * 1000, videoW: camInfo.width, videoH: camInfo.height, inferMs: tracker.stats.inferMs,
-    }));
-    sent++;
+  const frame = () => encodeFrame(res, {
+    seq: ++seq, ts: tSec * 1000, videoW: camInfo.width, videoH: camInfo.height, inferMs: tracker.stats.inferMs,
+  });
+  if (directOpen()) {
+    if (lm.bufferedAmount < MAX_BUFFERED) { lm.send(frame()); sent++; }
+  } else if (relayActive()) {
+    // Relay messages count against the free quota: full rate only while hands are visible.
+    const now = performance.now();
+    if (res.landmarks.length > 0 || now - lastRelaySend >= RELAY_IDLE_MS) {
+      if (relay.sendFrame(frame())) { sent++; lastRelaySend = now; }
+    }
   }
 }
 
+function sendControl(msg) {
+  if (conn?.open && directOpen()) { conn.send(msg); return; }
+  if (relayActive()) relay.sendControl(msg);
+}
+
+let statusTick = 0;
 setInterval(() => {
   sentPerSec = sent; sent = 0;
   if (!running) return;
+  const via = directOpen() ? 'direct' : relayActive() ? 'relay' : 'not connected';
   $('stats').textContent = `Tracking ${tracker.stats.fps.toFixed(0)} fps · ${tracker.stats.inferMs.toFixed(0)} ms (${tracker.delegate}) · `
-    + `sending ${sentPerSec}/s · ${camInfo ? camInfo.width + '×' + camInfo.height : ''}`;
-  if (conn?.open) conn.send({ t: 'status', fps: tracker.stats.fps, facing });
+    + `sending ${sentPerSec}/s via ${via} · ${camInfo ? camInfo.width + '×' + camInfo.height : ''}`;
+  // Status to the PC: every second on direct, every 5 s on the relay (quota).
+  statusTick++;
+  if (directOpen() || (relayActive() && statusTick % 5 === 0)) sendControl({ t: 'status', fps: tracker.stats.fps, facing });
 }, 1000);
 
-// ---------------- connection ----------------
-function scheduleRetry() {
-  clearTimeout(retryTimer);
-  if (running) retryTimer = setTimeout(connect, RETRY_MS);
+function onControl(msg, via) {
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.t === 'ping') {
+    const pong = { t: 'pong', id: msg.id, pc: msg.pc, phone: performance.now() };
+    if (via === 'relay') relay.sendControl(pong); else conn?.send(pong);
+  } else if (msg.t === 'welcome') {
+    if (!relayPcSeen) {
+      relayPcSeen = true;
+      clearInterval(relayHelloTimer);
+      refreshStatus();
+    }
+  } else if (msg.t === 'config') {
+    if (typeof msg.zoom === 'number') tracker.zoom = msg.zoom;
+    if (typeof msg.boost === 'boolean') tracker.boost = msg.boost;
+    const opts = { ...(msg.detect || {}) };
+    if (msg.numHands) opts.numHands = msg.numHands;
+    tracker.setOptions(opts);
+  }
 }
 
-function closeLink() {
+// ---------------- relay (Supabase) ----------------
+function startRelay() {
+  relay?.close();
+  relayPcSeen = false;
+  const r = new Relay(code, 'phone', {
+    onFrame: () => {},
+    onControl: (msg) => onControl(msg, 'relay'),
+    onStatus: (st) => {
+      if (relay !== r) return;
+      if (st === 'ready') {
+        // Announce ourselves until the PC answers (it may still be loading).
+        const hello = () => r.sendControl({ t: 'hello', device: navigator.platform || 'phone', facing, videoW: camInfo?.width, videoH: camInfo?.height });
+        clearInterval(relayHelloTimer);
+        hello();
+        relayHelloTimer = setInterval(() => { if (!relayPcSeen) hello(); }, RELAY_HELLO_MS);
+      } else if (st === 'error' && !directOpen()) {
+        relayPcSeen = false;
+      }
+    },
+  });
+  relay = r;
+  r.open();
+}
+
+function stopRelay() {
+  clearInterval(relayHelloTimer);
+  if (relayActive()) relay.sendControl({ t: 'bye' });
+  relay?.close();
+  relay = null;
+  relayPcSeen = false;
+}
+
+// ---------------- direct (PeerJS / WebRTC) ----------------
+function scheduleRetry() {
+  clearTimeout(retryTimer);
+  if (running && !directGaveUp) retryTimer = setTimeout(connectDirect, RETRY_MS);
+}
+
+function closeDirect() {
   stopIceWatch?.();
   stopIceWatch = null;
   if (lm) { try { lm.close(); } catch { /* ignore */ } }
@@ -161,15 +251,15 @@ function closeLink() {
   peer = null;
 }
 
-// Steps: 1) reach the PeerJS server  2) find the PC's room  3) direct WebRTC link  4) streaming.
-// Each step has a timeout and a plain-language error; errors stay on screen while retrying.
-async function connect() {
-  closeLink();
+// Steps: 1) reach the PeerJS server  2) find the PC's room  3) direct WebRTC link.
+// While the relay carries the stream, direct failures are only noted, not shown as errors.
+async function connectDirect() {
+  closeDirect();
   if (!running) return;
   attempts++;
   const tries = attempts > 1 ? ` — attempt ${attempts}` : '';
-  status(`1/3 Reaching the connection server${tries}…`);
-  $('diag').textContent = '';
+  const progress = (text) => { if (!relayActive()) status(text); };
+  progress(`1/3 Reaching the connection server${tries}…`);
   const Peer = await loadPeerJs();
   const p = new Peer({ config: iceConfig(), debug: 1 });
   peer = p;
@@ -177,6 +267,14 @@ async function connect() {
   const fail = (statusText, errText, tip = true) => {
     if (peer !== p || failed) return;
     failed = true;
+    if (relayActive()) {
+      // The relay works, so stay on it and stop trying direct on this network.
+      directGaveUp = true;
+      closeDirect();
+      $('diag').textContent = `Direct link not possible here (${statusText.toLowerCase()}); using the relay.`;
+      refreshStatus();
+      return;
+    }
     status(`${statusText} — retrying in ${RETRY_MS / 1000} s…`, 'bad');
     showError(errText, tip);
     scheduleRetry();
@@ -189,7 +287,7 @@ async function connect() {
   p.on('open', () => {
     if (peer !== p) return;
     clearTimeout(signalTimer);
-    status(`2/3 Looking for the PC (room ${code})${tries}…`);
+    progress(`2/3 Looking for the PC (room ${code})${tries}…`);
     const c = p.connect(PEER_PREFIX + code, {
       reliable: true,
       serialization: 'json',
@@ -206,11 +304,11 @@ async function connect() {
       const pc = c.peerConnection;
       if (!pc || pc._mgWatched) return;
       pc._mgWatched = true;
-      status(`3/3 Connecting directly to the PC${tries}…`);
+      progress(`3/3 Connecting directly to the PC${tries}…`);
       stopIceWatch = watchIce(pc, (d) => {
         if (conn !== c) return;
         diag = d;
-        $('diag').textContent = describeIce(d) + (d.path ? ` · path ${d.path}` : '');
+        if (!directGaveUp) $('diag').textContent = describeIce(d) + (d.path ? ` · path ${d.path}` : '');
       });
       pc.addEventListener('iceconnectionstatechange', () => {
         if (conn !== c) return;
@@ -227,15 +325,16 @@ async function connect() {
       clearTimeout(linkTimer);
       watch();
       lm = openLandmarkChannel(c.peerConnection);
+      lm.onopen = refreshStatus;
       attempts = 0;
-      showError('');
-      status('✅ Connected — streaming hand tracking to the PC', 'ok');
+      refreshStatus();
       c.send({ t: 'hello', device: navigator.platform || 'phone', facing, videoW: camInfo?.width, videoH: camInfo?.height });
     });
-    c.on('data', (msg) => onControl(c, msg));
+    c.on('data', (msg) => onControl(msg, 'direct'));
     c.on('close', () => {
       if (conn !== c) return;
       lm = null;
+      if (relayActive()) { closeDirect(); refreshStatus(); return; }
       fail('PC disconnected', 'The PC page closed the connection (page reloaded, or switched to another source).', false);
     });
     c.on('error', (err) => {
@@ -259,25 +358,13 @@ async function connect() {
   });
 }
 
-function onControl(c, msg) {
-  if (!msg || typeof msg !== 'object') return;
-  if (msg.t === 'ping') {
-    c.send({ t: 'pong', id: msg.id, pc: msg.pc, phone: performance.now() });
-  } else if (msg.t === 'config') {
-    if (typeof msg.zoom === 'number') tracker.zoom = msg.zoom;
-    if (typeof msg.boost === 'boolean') tracker.boost = msg.boost;
-    const opts = { ...(msg.detect || {}) };
-    if (msg.numHands) opts.numHands = msg.numHands;
-    tracker.setOptions(opts);
-  }
-}
-
 // ---------------- start / stop ----------------
 async function start() {
   code = normalizeCode($('code').value);
   if (code.length < 4) { $('code').focus(); return; }
   history.replaceState(null, '', `?room=${code}`);
   attempts = 0;
+  directGaveUp = false;
   $('setup').hidden = true;
   $('live').hidden = false;
   running = true;
@@ -303,19 +390,23 @@ async function start() {
     return;
   }
   tracker.start(video, onResult);
-  connect();
+  startRelay();      // relay and direct run in parallel; direct takes over if it connects
+  connectDirect();
 }
 
 function stop() {
   running = false;
   clearTimeout(retryTimer);
-  closeLink();
+  stopRelay();
+  closeDirect();
   tracker.stop();
   stopCamera();
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   $('live').hidden = true;
   $('setup').hidden = false;
+  $('diag').textContent = '';
   showError('');
+  status('');
 }
 
 $('startBtn').addEventListener('click', start);
@@ -326,3 +417,4 @@ $('flipBtn').addEventListener('click', async () => {
   localStorage.setItem('mg.phone.facing', facing);
   try { await startCamera(); } catch (e) { showError(phoneCameraError(e), false); }
 });
+addEventListener('pagehide', () => { if (relayActive()) relay.sendControl({ t: 'bye' }); });

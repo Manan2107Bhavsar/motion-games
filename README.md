@@ -41,8 +41,13 @@ On the phone you can tap **🔄 Switch camera** to swap between the back and fro
 **If it won't connect:**
 
 - The PC shows the reason. The most common one is that school or office networks block direct device-to-device connections. **Try connecting the PC to the iPhone hotspot** (iPhone: Settings › Personal Hotspot; PC: pick it in the Wi-Fi list). Then retry.
-- Both screens show which step is stuck: (1) connection server, (2) finding the PC, (3) direct link. They also show what each device "offers": *local network* and/or *internet (STUN)*. If the direct link never connects, the two networks don't allow device-to-device connections; use the hotspot. Phone and PC on the same hotspot connect over the local network, which is also the lowest-latency option.
-- PeerJS's old free relay (TURN) server no longer exists, so there is no relay fallback.
+- Both screens show which step is stuck: (1) connection server, (2) finding the PC, (3) direct link. They also show what each device "offers": *local network* and/or *internet (STUN)*.
+
+**Automatic relay (for school and other locked-down networks):** some networks block device-to-device links completely. The school Wi-Fi does: we measured the PC getting zero replies from the phone. For those, the app also connects both devices to a **Supabase Realtime** channel over ordinary HTTPS, and sends the hand data through it.
+- Nothing to set up: the phone tries the direct link and the relay at the same time and uses whichever works. It switches to direct if that becomes possible.
+- The PC toolbar shows `● iPhone (direct)` or `● iPhone (via relay)`.
+- Extra delay through the relay is about 60–70 ms. It's measured on the school network; the debug overlay (D) shows the live value.
+- Free-plan budget: 2 million relay messages a month, and every relayed frame counts twice (sent + received). The phone therefore sends at full rate (30/s) only while it sees a hand, and 1/s otherwise. That gives roughly **9 hours of active play per month** on the relay. Direct links don't count. The relay project is `motion-games-relay` (Canada Central); its address and browser-safe key are in `js/config.js`.
 - If the phone screen locks, the stream stops. Wake Lock normally prevents this; if it doesn't, set iPhone Settings › Display & Brightness › Auto-Lock to **Never** while playing.
 
 ## 3. Publish to GitHub Pages (no install needed)

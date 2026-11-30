@@ -160,8 +160,8 @@ export class DebugOverlay {
     // Stats text block.
     const f1 = (v, d = 0) => (v === null || v === undefined ? '–' : Number(v).toFixed(d));
     const lines = isPhone ? [
-      `Render ${renderFps.toFixed(0)} fps   Source: iPhone   Link: ${phone.state.toUpperCase()}   Room ${phone.code || '–'}`,
-      `Messages ${f1(ps.msgsPerSec)}/s   Phone tracking ${f1(ps.phoneFps, 1)} fps   Phone inference ${f1(ps.phoneInferMs, 1)} ms   Lost ${ps.lost}/${ps.received + ps.lost}`,
+      `Render ${renderFps.toFixed(0)} fps   Source: iPhone   Link: ${phone.state.toUpperCase()} ${phone.transport ? '(' + phone.transport + ')' : ''}   Room ${phone.code || '–'}   Relay: ${phone.relayStatus}, ${phone.relaySent} sent / ${phone.relayReceived} received`,
+      `Messages ${f1(ps.msgsPerSec)}/s   Phone tracking ${f1(ps.phoneFps, 1)} fps   Phone inference ${f1(ps.phoneInferMs, 1)} ms   Lost (direct) ${ps.lost}/${ps.received + ps.lost}`,
       `Round trip ${f1(ps.rttMs, 1)} ms   Capture→PC latency ${f1(ps.latencyMs, 1)} ms   Path ${phone.diag?.path || '–'}   Phone video ${vw}x${vh}   Zoom ${prefs.zoom}x${prefs.lowLightBoost ? '  Boost' : ''}`,
       `Mode: ${prefs.mode}   Mirror: ${mirror}   Hands: ${hands.visible.length}   Smoothing min ${prefs.filter.minCutoff} beta ${prefs.filter.beta}`,
     ] : [
