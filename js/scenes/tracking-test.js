@@ -2,6 +2,7 @@
 // so smoothing and pinch detection can be judged before building the games.
 
 import { HAND_COLORS } from '../core/cursors.js';
+import { button } from '../core/ui.js';
 
 const TRAIL_MS = 600;
 
@@ -32,9 +33,10 @@ const scene = {
     ];
     const hint = document.createElement('div');
     hint.className = 'scene-hint';
-    hint.innerHTML = 'Phase 1 · tracking test — move your hands, pinch thumb + index.<br>' +
-      '<b>D</b> debug overlay · <b>F</b> fullscreen · move the mouse to the top for camera options';
-    app.ui.appendChild(hint);
+    hint.innerHTML = 'Hand test — move your hands, pinch thumb + index.<br>' +
+      '<b>D</b> debug overlay · <b>F</b> fullscreen · <b>Esc</b> menu · mouse to the top for camera options';
+    const back = button('◀ Menu', () => app.go('menu'), { className: 'small corner-btn' });
+    app.ui.append(hint, back);
   },
 
   exit() { this.offs.forEach((off) => off()); },

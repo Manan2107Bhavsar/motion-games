@@ -2,7 +2,17 @@
 
 Webcam hand-tracking games that run in the browser (Chrome or Edge). The hand tracking uses MediaPipe Hand Landmarker, and all of its files are stored in `vendor/`, so the local version works **offline**.
 
-> Status: Phase 1, camera, tracking and debug overlay, plus Phone camera mode. Calibration, the menu and the games come next.
+> Status: Phases 1–2 are done: camera, tracking, debug overlay, phone camera mode, calibration and the menu. Phase 3 (the slice game) is next.
+
+## Calibration (first launch, or Recalibrate in the menu)
+
+1. **Wave:** wave one hand side to side. This confirms the camera can see you where you'll play.
+2. **Reach:** for about 6 seconds, slowly move both hands to the edges of your *comfortable* reach: up, down, left and right. That box is mapped to the whole screen. Then touch the 4 corner targets to check, and choose **Next**.
+3. **Pinch:** pinch thumb and index together 3 times, opening your hand wide in between. The app learns your personal pinch thresholds and uses a gap between them, so a pinch doesn't flicker on and off. Test it on the next screen, then **pinch on Save**.
+
+Calibration is saved separately for TV mode and projector mode. The next launch shows a big **Use last calibration** button. If you change camera or where you stand, recalibrate.
+
+**Buttons with your hands:** hold your hand over a button until its bar fills (about 1 s), or pinch while over it. The mouse, and the arrow keys plus Enter, also work. During the wave, reach and pinch steps the buttons are mouse/keyboard only, so moving your hands can't press them. Keys there: **S** skips a step, **R** redoes it, **Enter** continues.
 
 ---
 
@@ -91,7 +101,10 @@ The GitHub Pages copy works with the PC's own webcam too, but it needs internet 
 | --- | --- |
 | **F** | Fullscreen on/off (also the *Fullscreen* button) |
 | **D** | Debug overlay: camera view, landmarks, pinch value, FPS, phone connection stats, tuning sliders |
-| **Esc** | Back to the menu (from Phase 2 onwards). In fullscreen a short press goes back; *hold* Esc to leave fullscreen. |
+| **Esc** / Backspace | Back to the menu. In fullscreen, a short press goes back; *hold* Esc to leave fullscreen. |
+| **Arrows + Enter** | Move between buttons and press one. |
+
+Fullscreen needs a real key press or click: browsers block it from hand gestures. Press **F** once at the start.
 
 Move the mouse to the **top edge** to show the toolbar: source, camera, resolution, mirror, debug and fullscreen.
 
@@ -120,7 +133,10 @@ js/main.js                boot, source switching, scene manager, render loop
 js/core/                  camera, tracker (MediaPipe), hands (smoothing, pinch), mapping, settings, debug
 js/net/                   phone link: protocol, PC receiver, pairing screen
 js/phone/                 phone page logic
-js/scenes/                screens (tracking test for now; calibration + menu in Phase 2)
+js/core/input.js          hand/mouse/keyboard buttons (hover-dwell + pinch)
+js/core/gestures.js       wave detector, pinch learner
+js/scenes/                launch, calibrate, menu, hand test
+js/games/registry.js      list of games shown in the menu (add a game = new file + one line here)
 vendor/                   MediaPipe, PeerJS and QR code libraries (offline copies)
 tools/fetch_deps.py       re-downloads vendor/ (only needed to update libraries)
 ```

@@ -17,7 +17,14 @@ import { drawCursors } from './core/cursors.js';
 import { toggleFullscreen } from './core/fullscreen.js';
 import { PhoneSource } from './net/phone-source.js';
 import { PairPanel } from './net/pair-panel.js';
+import { GestureInput } from './core/input.js';
+import launch from './scenes/launch.js';
+import menu from './scenes/menu.js';
+import calibrate from './scenes/calibrate.js';
 import trackingTest from './scenes/tracking-test.js';
+import { GAMES } from './games/registry.js';
+
+const SCENES = { launch, menu, calibrate, test: trackingTest };
 
 const $ = (id) => document.getElementById(id);
 const HAND_TIMEOUT_MS = 300;   // no results for this long -> hands are gone (e.g. phone locked)
@@ -41,7 +48,9 @@ const app = {
   scene: null,
   dwell: null,          // Map(handId -> 0..1), filled by the gesture input system
   lastResultAt: 0,
+  input: null,
   setScene,
+  go,
   back,
   reloadCalibration,
   applyTrackingPrefs,
@@ -52,6 +61,7 @@ app.hands = new HandManager(app.mapper, prefs);
 app.g = app.stage.getContext('2d');
 app.og = app.overlay.getContext('2d');
 app.debug = new DebugOverlay(app);
+app.input = new GestureInput(app);
 window.app = app; // handy for poking at things from the DevTools console
 
 function onResult(res, tSec) {
@@ -60,16 +70,31 @@ function onResult(res, tSec) {
 }
 
 // ---------------- scenes ----------------
-function setScene(scene) {
+function setScene(scene, params = {}) {
   if (app.scene?.exit) app.scene.exit(app);
   app.ui.innerHTML = '';
+  app.input.reset();
   app.scene = scene;
-  scene?.enter?.(app);
+  scene?.enter?.(app, params);
 }
 
+// Navigate by name: 'launch' | 'menu' | 'calibrate' | 'test' | 'game' (params.id)
+async function go(name, params = {}) {
+  if (name === 'game') {
+    const game = GAMES.find((g) => g.id === params.id);
+    if (!game?.load) { toast('That game is not built yet.'); return; }
+    const mod = await game.load();
+    setScene(mod.default.create(app), params);
+    return;
+  }
+  const scene = SCENES[name];
+  if (scene) setScene(scene, params);
+}
+
+// Esc / Backspace: the scene may handle it; otherwise return to the menu.
 function back() {
   if (app.scene?.onBack?.(app)) return;
-  // Phase 2 replaces this with "go to menu".
+  if (app.scene !== menu) go(getCalib(prefs.mode) ? 'menu' : 'launch');
 }
 
 function reloadCalibration() {
@@ -112,6 +137,7 @@ function frame(now) {
   if (app.hands.hands.length && now - app.lastResultAt > handTimeout) app.hands.clear();
 
   const { g, og, width: w, height: h } = app;
+  app.input.update(now);
   app.scene?.update?.(dt, app);
   g.clearRect(0, 0, w, h);
   app.scene?.draw?.(g, app);
@@ -134,6 +160,7 @@ addEventListener('keydown', (e) => {
   if (k === 'f') { toggleFullscreen(); e.preventDefault(); }
   else if (k === 'd') { app.debug.toggle(); }
   else if (e.key === 'Escape' || e.key === 'Backspace') { back(); e.preventDefault(); }
+  else if (app.input.onKey(e)) e.preventDefault();
   else app.scene?.onKey?.(e, app);
 });
 
@@ -354,6 +381,6 @@ function setSource(src) {
 
 // ---------------- boot ----------------
 reloadCalibration();
-setScene(trackingTest);
+go('launch');
 requestAnimationFrame(frame);
 setSource(prefs.source === 'phone' ? 'phone' : 'camera');
