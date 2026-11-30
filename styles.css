@@ -162,6 +162,11 @@ body.source-phone #toolbar .local-only { display: none; }
 .calib-sub { font-size: clamp(16px, 1.8vw, 32px); color: #cfd6f5; max-width: 1100px; line-height: 1.35; }
 .calib-actions { position: fixed; left: 0; right: 0; bottom: 6vh; display: flex; gap: 3vw; justify-content: center; }
 
+/* ---------- game over panels ---------- */
+.scene.slice-over { background: radial-gradient(ellipse at center, rgba(10, 12, 28, 0.55), rgba(10, 12, 28, 0.85)); }
+.scene.slice-over h1, .scene.slice-over h2 { margin: 0; font-size: clamp(36px, 6vw, 100px); }
+.scene.slice-over p { margin: 0; font-size: clamp(20px, 2.4vw, 44px); color: #e8ecff; }
+
 .scene-hint {
   position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%);
   color: var(--muted); font-size: clamp(14px, 1.4vw, 22px); text-align: center; pointer-events: none;

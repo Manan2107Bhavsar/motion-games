@@ -33,6 +33,7 @@ export class DebugOverlay {
       ['Presence confidence', 'detect.minHandPresenceConfidence', 0.1, 0.9, 0.05, ''],
       ['Tracking confidence', 'detect.minTrackingConfidence', 0.1, 0.9, 0.05, ''],
       ['Zoom (centre crop)', 'zoom', 1, 2.5, 0.25, 'Raise if hands are lost when standing far away'],
+      ['Prediction (ms)', 'predictMs', 0, 150, 10, 'Look-ahead for fast swipes in games; raise to hide lag (e.g. relay), lower if trails overshoot'],
       ['Default pinch ON <', 'pinchDefault.on', 0.05, 1, 0.01, 'Used until pinch calibration exists'],
       ['Default pinch OFF >', 'pinchDefault.off', 0.05, 1.2, 0.01, ''],
     ];

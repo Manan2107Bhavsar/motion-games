@@ -9,8 +9,7 @@ export const GAMES = [
     blurb: 'Swipe through flying fruit. Avoid the bombs!',
     color: '#ff6b4a',
     icon: '🍉',
-    load: null,            // Phase 3: () => import('./slice.js')
-    comingIn: 'Phase 3',
+    load: () => import('./slice.js'),
   },
   {
     id: 'archery',

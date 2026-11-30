@@ -12,6 +12,9 @@ function audio() {
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   return ctx.state === 'running' ? ctx : null;
 }
+// Running AudioContext, or null (muted / not yet unlocked by a click or key press).
+export function audioCtx() { return audio(); }
+
 addEventListener('pointerdown', () => audio(), { once: true });
 addEventListener('keydown', () => audio(), { once: true });
 

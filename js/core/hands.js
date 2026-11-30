@@ -50,6 +50,7 @@ export class Hand {
     this.view = { x: 0, y: 0 };            // palm in view coords (mirrored / projector-mapped)
     this.tipView = { x: 0, y: 0 };
     this.screen = { x: 0, y: 0 };          // palm on screen (CSS px)
+    this.predScreen = { x: 0, y: 0 };      // palm extrapolated prefs.predictMs ahead (hides latency for fast swipes)
     this.tipScreen = { x: 0, y: 0 };       // index fingertip on screen
     this.vel = { x: 0, y: 0 };             // palm screen velocity px/s
     this.speed = 0;
@@ -198,6 +199,15 @@ export class HandManager {
     h._t = tSec;
     h.screen = s;
     h.tipScreen = m.viewToScreen(h.tipView, reach);
+
+    // Latency compensation: extrapolate along the smoothed velocity. The look-ahead offset is capped
+    // so a sudden stop can't throw the predicted point far past the real hand.
+    const ahead = (this.prefs.predictMs || 0) / 1000;
+    const maxOff = 0.12 * Math.min(m.width, m.height);
+    let ox = h.vel.x * ahead, oy = h.vel.y * ahead;
+    const len = Math.hypot(ox, oy);
+    if (len > maxOff) { ox *= maxOff / len; oy *= maxOff / len; }
+    h.predScreen = { x: s.x + ox, y: s.y + oy };
 
     // Pinch ratio: thumb-tip to index-tip, divided by wrist to middle-MCP (palm length).
     const w = h._world;

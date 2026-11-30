@@ -71,11 +71,15 @@ const scene = {
       g.globalAlpha = 1;
     }
 
-    // Fingertips.
+    // Fingertips, and the latency-compensated (predicted) palm point used by the games.
     for (const hand of app.hands.hands) {
       if (!hand.present) continue;
       g.fillStyle = '#ffffff';
       g.beginPath(); g.arc(hand.tipScreen.x, hand.tipScreen.y, 6, 0, Math.PI * 2); g.fill();
+      if (app.prefs.predictMs > 0) {
+        g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 2;
+        g.beginPath(); g.arc(hand.predScreen.x, hand.predScreen.y, 10, 0, Math.PI * 2); g.stroke();
+      }
     }
 
     // Pinch ripples.

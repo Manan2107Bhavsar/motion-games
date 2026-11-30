@@ -23,6 +23,7 @@ const PREF_DEFAULTS = {
     minTrackingConfidence: 0.5,
   },
   pinchDefault: { on: 0.33, off: 0.48 }, // used until pinch calibration exists
+  predictMs: 60,                      // latency compensation for fast actions (slicing): look-ahead in ms
   muted: false,
   dominantHand: 'right',
   debugLargeFeed: false,

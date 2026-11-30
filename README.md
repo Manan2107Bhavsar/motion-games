@@ -2,7 +2,18 @@
 
 Webcam hand-tracking games that run in the browser (Chrome or Edge). The hand tracking uses MediaPipe Hand Landmarker, and all of its files are stored in `vendor/`, so the local version works **offline**.
 
-> Status: Phases 1–2 are done: camera, tracking, debug overlay, phone camera mode, calibration and the menu. Phase 3 (the slice game) is next.
+> Status: Phases 1–3 are done: camera, tracking, phone camera mode, calibration, the menu and **Orchard Slash**. Archery (Phase 4) is next.
+
+## Orchard Slash (slice game)
+
+- Fruit is tossed up from the bottom. **Swipe a hand fast through it** to slice it. Either hand works, and each one leaves a glowing trail.
+- **Avoid the bombs.** Slicing a bomb costs a life, and so does letting a fruit fall back down unsliced. You have 3 lives.
+- **Combos:** slice 3 or more fruit in one quick swipe (each within 0.25 s of the last) for bonus points. The rare golden *Gilded Glowfruit* is worth 3.
+- It speeds up over about 2 minutes, with more fruit, shorter gaps and more bombs. Bombs only start after the first 10 seconds.
+- If your hands leave the camera view, the game pauses until they return.
+- Your best score is shown in the menu. Esc returns to the menu.
+- A swipe only counts if it's fast enough, so moving your hand slowly into place won't slice anything. The bright ring is your blade tip.
+- **Latency:** the blade is drawn slightly ahead of your hand to make up for camera and network delay. Tune it with **Prediction (ms)** in the debug panel (D). Raise it if slices feel late, as on the relay. Lower it if the trail overshoots when you stop.
 
 ## Calibration (first launch, or Recalibrate in the menu)
 
