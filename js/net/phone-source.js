@@ -6,6 +6,7 @@ import {
   PEER_PREFIX, iceConfig, newRoomCode, loadPeerJs, openLandmarkChannel, decodeFrame,
   describePeerError, HOTSPOT_TIP, watchIce, iceAdvice,
 } from './link.js';
+import { PUBLIC_SITE_URL } from '../config.js';
 
 const CONNECT_TIMEOUT_MS = 15000;
 
@@ -40,7 +41,9 @@ export class PhoneSource {
   }
 
   get pairingUrl() {
-    const u = new URL('phone.html', location.href);
+    // On https (GitHub Pages) use this same site; on localhost use the public https copy.
+    const base = location.protocol === 'https:' ? location.href : PUBLIC_SITE_URL;
+    const u = new URL('phone.html', base);
     u.search = '';
     u.hash = '';
     u.searchParams.set('room', this.code || '');

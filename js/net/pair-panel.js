@@ -50,9 +50,8 @@ export class PairPanel {
     if (location.protocol !== 'https:') {
       const w = this.$('.pair-warn');
       w.hidden = false;
-      w.textContent = 'This page is running from ' + location.origin + '. The iPhone can only use its camera on an '
-        + 'https:// address, so open the GitHub Pages copy of the app on this PC (see README), or type the room code '
-        + 'into the phone page there.';
+      w.textContent = 'This PC page runs locally (' + location.origin + '). The QR code opens the phone page on the '
+        + 'GitHub Pages (https) copy, which works the same - just keep the PC and GitHub copies up to date.';
     }
   }
 
