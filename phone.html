@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0d1020">
+  <title>Motion Games – Phone camera</title>
+  <style>
+    :root { --bg:#0d1020; --panel:#171c36; --text:#eef2ff; --muted:#9aa6c8; --accent:#ffb02e; --ok:#5cff7a; --bad:#ff8080; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.4 -apple-system, system-ui, sans-serif; }
+    body { padding: max(14px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); }
+    h1 { font-size: 22px; margin: 4px 0 12px; }
+    .row { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+    input { flex: 1; font: 600 24px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.15em; text-transform: uppercase;
+            padding: 12px; border-radius: 12px; border: 2px solid #3b4672; background: var(--panel); color: var(--accent); }
+    button { font: 600 18px -apple-system, system-ui, sans-serif; color: var(--text); background: #232a4a;
+             border: 2px solid #3b4672; border-radius: 12px; padding: 12px 16px; }
+    #startBtn { width: 100%; font-size: 22px; padding: 18px; background: #3a2a10; border-color: var(--accent); }
+    #status { font-size: 19px; margin: 12px 0 6px; }
+    #status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
+    #error { background: #3a1620; color: #ffc4c4; border-radius: 12px; padding: 12px; margin: 8px 0; }
+    #tip { color: var(--accent); font-weight: 600; margin-top: 6px; }
+    #preview { width: 100%; max-width: 480px; display: block; margin: 10px auto; border-radius: 12px; background: #000; }
+    #stats { color: var(--muted); font: 14px ui-monospace, Menlo, monospace; text-align: center; }
+    #awake { color: var(--muted); font-size: 14px; text-align: center; margin-top: 4px; }
+    .controls { display: flex; gap: 10px; justify-content: center; }
+    video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>📱 Motion Games — Phone camera</h1>
+
+  <div id="setup">
+    <div class="row">
+      <input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ROOM CODE">
+    </div>
+    <button id="startBtn" type="button">Start</button>
+    <p style="color:var(--muted);font-size:15px">Allow the camera when asked. Then stand the phone on or under the TV, facing you.
+      Hand tracking runs on this phone; only the hand positions are sent to the PC (no video).</p>
+  </div>
+
+  <div id="status"></div>
+  <div id="error" hidden><span id="errText"></span><div id="tip"></div></div>
+
+  <div id="live" hidden>
+    <canvas id="preview" width="480" height="360"></canvas>
+    <div id="stats"></div>
+    <div id="awake"></div>
+    <div class="controls" style="margin-top:12px">
+      <button id="flipBtn" type="button">🔄 Switch camera</button>
+      <button id="stopBtn" type="button">Stop</button>
+    </div>
+  </div>
+
+  <video id="cam" playsinline muted autoplay></video>
+  <script type="module" src="js/phone/phone-main.js"></script>
+</body>
+</html>

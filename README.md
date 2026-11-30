@@ -1,2 +1,120 @@
-# motion-games
-Webcam / iPhone hand-tracking motion games that run in the browser
+# Motion Games
+
+Webcam hand-tracking games that run in the browser (Chrome or Edge). The hand tracking uses MediaPipe Hand Landmarker, and all of its files are stored in `vendor/`, so the local version works **offline**.
+
+> Status: Phase 1, camera, tracking and debug overlay, plus Phone camera mode. Calibration, the menu and the games come next.
+
+---
+
+## 1. Run it on your own laptop (offline)
+
+Double-click **`start.bat`**. It starts a small local server and opens `http://localhost:8765`.
+
+Or run it from a terminal in this folder:
+
+```
+python serve.py
+```
+
+Leave the black server window open while you play. Close it, or press Ctrl+C, to stop.
+
+`serve.py` uses only the Python standard library, so there's nothing to install. You need it instead of opening `index.html` directly, because browsers only allow the camera and these JavaScript modules on an `http://localhost` or `https://` page.
+
+## 2. Phone camera mode (iPhone as the camera)
+
+Use this on PCs with no webcam, or with no admin rights (for example a school PC).
+
+- Hand tracking runs **on the iPhone**. Only the hand positions are sent to the PC (about 1 KB, 30 times a second). No video is sent.
+- The connection is WebRTC. PeerJS's free cloud server is used only to introduce the two devices to each other, and Google's public STUN servers help them find a direct route.
+- The iPhone only allows camera access on an `https://` page. So for phone mode, open the app from **GitHub Pages**: see "Publish to GitHub Pages" below.
+
+**How to connect:**
+
+1. On the PC, open the GitHub Pages address, e.g. `https://YOUR-NAME.github.io/motion-games/`.
+2. Move the mouse to the top of the screen. Set **Source → iPhone (phone camera)**.
+3. A QR code and a room code appear. On the iPhone, open the **Camera** app and scan the QR code. If scanning doesn't work, open `…/phone.html` and type the room code.
+4. On the phone, tap **Start** and allow the camera. The phone keeps its screen awake while streaming (Wake Lock).
+5. Stand the phone on or under the TV, facing you. The PC switches to the game as soon as data arrives.
+
+On the phone you can tap **🔄 Switch camera** to swap between the back and front cameras. The back camera is sharper; the small preview shows what is being tracked.
+
+**If it won't connect:**
+
+- The PC shows the reason. The most common one is that school or office networks block direct device-to-device connections. **Try connecting the PC to the iPhone hotspot** (iPhone: Settings › Personal Hotspot; PC: pick it in the Wi-Fi list). Then retry.
+- Or tick **"Use relay server if a direct connection is blocked"** on the PC pairing screen. The hand data then goes through PeerJS's free relay server. It adds a little delay, but it works through most firewalls.
+- If the phone screen locks, the stream stops. Wake Lock normally prevents this; if it doesn't, set iPhone Settings › Display & Brightness › Auto-Lock to **Never** while playing.
+
+## 3. Publish to GitHub Pages (no install needed)
+
+### Option A: one command (recommended)
+
+1. Create a GitHub token at https://github.com/settings/tokens. Choose **Tokens (classic) → Generate new token (classic)**, tick the scope **`repo`**, set an expiry, and copy the token.
+2. Store it in your user account. This doesn't need admin rights. Open the Start menu, search **"environment variables"**, and open **Edit environment variables for your account**. Under *User variables*, click **New…**. Set Name to `GITHUB_PERSONAL_ACCESS_TOKEN` and Value to your token, then click **OK**.
+   The GitHub MCP server in Claude Code uses the same variable; restart Claude Code to pick it up.
+3. Run:
+
+   ```
+   python tools/publish_github.py
+   ```
+
+   This creates the public repo `motion-games` the first time, uploads the files, turns on Pages and prints the site address. Run the same command again to publish updates. Only changed files are sent.
+
+### Option B: upload by hand in the browser
+
+This only needs a web browser and a free GitHub account.
+
+1. Sign in at https://github.com. Click **+ → New repository**.
+   - Name: `motion-games` (or anything you like).
+   - Choose **Public**. Free GitHub Pages needs a public repository, unless you have GitHub Pro or Education.
+   - Click **Create repository**.
+2. On the new, empty repository page, click the **"uploading an existing file"** link. Or use **Add file → Upload files**.
+3. In File Explorer, open this project folder. Select **everything inside it**: `index.html`, `phone.html`, `styles.css`, `.nojekyll`, `serve.py`, `start.bat`, `README.md`, and the folders `js`, `vendor` and `tools`. Drag them into the upload area.
+   - Drag the folders themselves, so the folder structure is kept. Chrome and Edge both support this.
+   - The two largest files, about 14 MB and 7.5 MB, are under GitHub's 25 MB web-upload limit.
+4. Wait until every file shows in the list. Then click **Commit changes**.
+5. Go to **Settings → Pages**. Under "Build and deployment", set **Source: Deploy from a branch**, **Branch: `main`**, folder **`/ (root)`**, and click **Save**.
+6. Wait 1–2 minutes and refresh the Pages settings page. It shows **"Your site is live at https://YOUR-NAME.github.io/motion-games/"**.
+
+**Updating later:** use **Add file → Upload files** again with the changed files, then commit. Files with the same name are replaced. The site updates within a minute or two; press Ctrl+F5 to reload past the browser cache.
+
+The GitHub Pages copy works with the PC's own webcam too, but it needs internet the first time it loads. For fully offline play, use `start.bat`.
+
+## 4. Controls
+
+| Key | Action |
+| --- | --- |
+| **F** | Fullscreen on/off (also the *Fullscreen* button) |
+| **D** | Debug overlay: camera view, landmarks, pinch value, FPS, phone connection stats, tuning sliders |
+| **Esc** | Back to the menu (from Phase 2 onwards). In fullscreen a short press goes back; *hold* Esc to leave fullscreen. |
+
+Move the mouse to the **top edge** to show the toolbar: source, camera, resolution, mirror, debug and fullscreen.
+
+## 5. Switching cameras
+
+- **Laptop or USB webcam:** Toolbar → **Camera** list. Your choice is remembered, and if the device ID changes it is matched again by name.
+- **Camo (iPhone as a USB webcam):** start the Camo app first. "Camo" then appears in the Camera list. If it was plugged in after the page loaded, the list updates by itself.
+- **iPhone over Wi-Fi (no install):** Toolbar → **Source → iPhone (phone camera)**, as described in section 2.
+- **Resolution:** 640×480 is the fastest. Use 1280×720 if your hands are lost when you stand far back. You can also raise **Zoom (centre crop)** in the debug panel.
+
+## 6. Tuning with the debug overlay (D)
+
+- **Pinch bar:** the red marker is the "pinch on" threshold and the white marker is "pinch off". The bar turns green while pinched. Phase 2 adds pinch calibration, which sets these for you.
+- **Smoothing:** *min cutoff* lower means steadier but laggier; *beta* higher means less lag on fast moves.
+- **Detection confidence:** lower it in a dim room if hands aren't found. Raise it if you see ghost hands.
+- **Low-light boost:** brightens the frames before tracking.
+- **Phone mode stats:** link state, messages/s (~30 is ideal), round trip, capture→PC latency, and lost frames.
+
+## Project layout
+
+```
+index.html / styles.css   PC app
+phone.html                iPhone page (Phone camera mode)
+serve.py / start.bat      local server
+js/main.js                boot, source switching, scene manager, render loop
+js/core/                  camera, tracker (MediaPipe), hands (smoothing, pinch), mapping, settings, debug
+js/net/                   phone link: protocol, PC receiver, pairing screen
+js/phone/                 phone page logic
+js/scenes/                screens (tracking test for now; calibration + menu in Phase 2)
+vendor/                   MediaPipe, PeerJS and QR code libraries (offline copies)
+tools/fetch_deps.py       re-downloads vendor/ (only needed to update libraries)
+```

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Motion Games</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <video id="cam" playsinline muted></video>
+
+  <!-- Layers, bottom to top: game canvas, DOM UI (buttons), overlay canvas (cursors, debug) -->
+  <canvas id="stage"></canvas>
+  <div id="ui"></div>
+  <canvas id="overlay"></canvas>
+
+  <div id="toolbar" class="visible">
+    <label>Source
+      <select id="sourceSelect">
+        <option value="camera">This PC's camera</option>
+        <option value="phone">iPhone (phone camera)</option>
+      </select>
+    </label>
+    <label class="local-only">Camera <select id="camSelect"></select></label>
+    <label class="local-only">Resolution
+      <select id="resSelect">
+        <option value="640x480">640×480 (fastest)</option>
+        <option value="960x540">960×540</option>
+        <option value="1280x720">1280×720 (far away)</option>
+      </select>
+    </label>
+    <label class="chk"><input type="checkbox" id="mirrorChk"> Mirror</label>
+    <button id="dbgBtn" type="button">Debug (D)</button>
+    <button id="fsBtn" type="button">Fullscreen (F)</button>
+    <span class="tb-state" id="tbState"></span>
+  </div>
+
+  <div id="debugPanel" hidden></div>
+  <div id="toast"></div>
+
+  <div id="status">
+    <div class="spinner"></div>
+    <p id="statusText">Starting…</p>
+    <div class="status-actions">
+      <button id="retryBtn" type="button" hidden>Retry</button>
+      <button id="usePhoneBtn" type="button" hidden>📱 Use iPhone (phone camera) instead</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

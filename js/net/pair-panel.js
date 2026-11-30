@@ -1,0 +1,80 @@
+// PC screen shown in Phone camera mode until the phone is streaming:
+// QR code + room code + live status, with clear errors and the hotspot tip.
+
+import qrcode from '../../vendor/lib/qrcode.mjs';
+
+const STATE_TEXT = {
+  idle: '',
+  starting: 'Getting a room code…',
+  waiting: 'Waiting for the phone…',
+  connecting: 'Phone found — connecting…',
+  connected: 'Phone connected',
+  reconnecting: 'Lost the phone — waiting for it to come back (is its screen still on?)…',
+  error: '',
+};
+
+export class PairPanel {
+  constructor({ onUseLocalCamera, onRelayChange }) {
+    this.el = document.createElement('div');
+    this.el.id = 'pairPanel';
+    this.el.hidden = true;
+    this.el.innerHTML = `
+      <h2>Phone camera</h2>
+      <div class="pair-body">
+        <div class="pair-qr"></div>
+        <div class="pair-info">
+          <ol>
+            <li>On the iPhone, open the <b>Camera</b> app and scan this code.</li>
+            <li>Tap <b>Start</b> and allow the camera.</li>
+            <li>Stand the phone on or under the TV, facing you.</li>
+          </ol>
+          <div class="pair-code">Room code <b></b></div>
+          <div class="pair-url"></div>
+          <div class="pair-status"></div>
+          <div class="pair-error" hidden></div>
+          <label class="pair-relay"><input type="checkbox"> Use relay server if a direct connection is blocked</label>
+          <div class="pair-actions">
+            <button type="button" class="pair-retry">Retry</button>
+            <button type="button" class="pair-local">Use this PC's camera instead</button>
+          </div>
+        </div>
+      </div>
+      <p class="pair-warn" hidden></p>`;
+    document.body.appendChild(this.el);
+    this.$ = (s) => this.el.querySelector(s);
+    this.$('.pair-local').addEventListener('click', () => onUseLocalCamera());
+    this.$('.pair-retry').addEventListener('click', () => onRelayChange(this.$('.pair-relay input').checked));
+    this.$('.pair-relay input').addEventListener('change', (e) => onRelayChange(e.target.checked));
+    this._lastUrl = null;
+
+    if (location.protocol !== 'https:') {
+      const w = this.$('.pair-warn');
+      w.hidden = false;
+      w.textContent = 'This page is running from ' + location.origin + '. The iPhone can only use its camera on an '
+        + 'https:// address, so open the GitHub Pages copy of the app on this PC (see README), or type the room code '
+        + 'into the phone page there.';
+    }
+  }
+
+  setRelay(on) { this.$('.pair-relay input').checked = on; }
+
+  show(visible) { this.el.hidden = !visible; }
+
+  update(src) {
+    this.$('.pair-code b').textContent = src.code || '…';
+    const url = src.code ? src.pairingUrl : null;
+    if (url && url !== this._lastUrl) {
+      this._lastUrl = url;
+      const qr = qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+      this.$('.pair-qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 12, scalable: true });
+      this.$('.pair-url').textContent = url;
+    }
+    this.$('.pair-status').textContent = STATE_TEXT[src.state] ?? src.state;
+    const err = this.$('.pair-error');
+    err.hidden = src.state !== 'error';
+    err.textContent = src.error;
+    this.$('.pair-retry').hidden = src.state !== 'error';
+  }
+}
