@@ -10,7 +10,6 @@ const PREFIX = 'mg.';
 const PREF_DEFAULTS = {
   mode: 'tv',                         // 'tv' | 'projector'
   source: 'camera',                   // 'camera' (this PC's webcam) | 'phone' (iPhone over WebRTC)
-  phoneRelay: false,                  // allow TURN relay fallback in phone mode
   camera: { deviceId: null, label: null },
   mirror: true,
   captureRes: '640x480',              // requested camera resolution

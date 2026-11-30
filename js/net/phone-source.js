@@ -4,7 +4,7 @@
 
 import {
   PEER_PREFIX, iceConfig, newRoomCode, loadPeerJs, openLandmarkChannel, decodeFrame,
-  describePeerError, HOTSPOT_TIP,
+  describePeerError, HOTSPOT_TIP, watchIce, iceAdvice,
 } from './link.js';
 
 const CONNECT_TIMEOUT_MS = 15000;
@@ -16,7 +16,8 @@ export class PhoneSource {
     this.state = 'idle';       // idle | starting | waiting | connecting | connected | reconnecting | error
     this.error = '';
     this.code = null;
-    this.relay = false;
+    this.diag = null;          // ICE diagnostics of the current / last phone attempt
+    this.attempts = 0;
     this.peer = null;
     this.conn = null;
     this.lm = null;
@@ -43,14 +44,14 @@ export class PhoneSource {
     u.search = '';
     u.hash = '';
     u.searchParams.set('room', this.code || '');
-    if (this.relay) u.searchParams.set('relay', '1');
     return u.href;
   }
 
-  async start({ relay = false } = {}) {
+  async start() {
     this.stop();
     this._stopped = false;
-    this.relay = relay;
+    this.diag = null;
+    this.attempts = 0;
     this._set('starting');
     let Peer;
     try {
@@ -67,7 +68,7 @@ export class PhoneSource {
   }
 
   _createPeer(Peer) {
-    const peer = new Peer(PEER_PREFIX + this.code, { config: iceConfig(this.relay), debug: 1 });
+    const peer = new Peer(PEER_PREFIX + this.code, { config: iceConfig(), debug: 1 });
     this.peer = peer;
     peer.on('open', () => { if (this.state !== 'connected') this._set('waiting'); });
     peer.on('connection', (conn) => this._accept(conn));
@@ -103,23 +104,31 @@ export class PhoneSource {
     this._lastT = 0;
     this._offset = null;
     this._offsetSamples = [];
+    this.attempts++;
     this._set('connecting');
 
+    const failText = (why) => `${why} ${iceAdvice(this.diag)} ${HOTSPOT_TIP}`;
     clearTimeout(this._connectTimer);
     this._connectTimer = setTimeout(() => {
       if (this.conn === conn && this.state === 'connecting') {
-        this._set('error', `The phone found this PC, but a direct connection could not be made. ${HOTSPOT_TIP}`);
+        this._set('error', failText('The phone found this PC, but a direct connection could not be made.'));
       }
     }, CONNECT_TIMEOUT_MS);
 
-    const watchIce = () => {
+    const watch = () => {
       const pc = conn.peerConnection;
       if (!pc || pc._mgWatched) return;
       pc._mgWatched = true;
+      this._stopIceWatch?.();
+      this._stopIceWatch = watchIce(pc, (d) => {
+        if (this.conn !== conn) return;
+        this.diag = d;
+        this.onState?.(this);   // refresh the pairing screen's live diagnostics
+      });
       pc.addEventListener('iceconnectionstatechange', () => {
         if (this.conn !== conn) return;
         if (pc.iceConnectionState === 'failed') {
-          this._set('error', `Connection to the phone failed (network blocks direct connections). ${HOTSPOT_TIP}`);
+          this._set('error', failText('Connection to the phone failed.'));
         } else if (pc.iceConnectionState === 'disconnected' && this.state === 'connected') {
           this._set('reconnecting'); // phone locked / out of Wi-Fi: may recover by itself
         } else if ((pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') && this.lm) {
@@ -127,12 +136,12 @@ export class PhoneSource {
         }
       });
     };
-    watchIce();
+    watch();
 
     conn.on('open', () => {
       if (this.conn !== conn) return;
       clearTimeout(this._connectTimer);
-      watchIce();
+      watch();
       this.lm = openLandmarkChannel(conn.peerConnection);
       this.lm.onmessage = (e) => this._onFrame(e.data);
       this.phoneInfo = conn.metadata || null;
@@ -233,6 +242,7 @@ export class PhoneSource {
   stop() {
     this._stopped = true;
     clearTimeout(this._connectTimer);
+    this._stopIceWatch?.();
     this._stopTimers();
     this._closeLm();
     if (this.conn) { try { this.conn.close(); } catch { /* ignore */ } }

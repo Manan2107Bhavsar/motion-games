@@ -105,7 +105,7 @@ body.source-phone #toolbar .local-only { display: none; }
 .pair-url { font-size: 0.65em; color: var(--muted); word-break: break-all; margin: 0.4em 0 1em; }
 .pair-status { font-size: 1.2em; margin-bottom: 0.6em; }
 .pair-error { color: #ffb4b4; background: #3a1620; border-radius: 10px; padding: 0.7em 1em; margin-bottom: 0.8em; line-height: 1.4; }
-.pair-relay { display: flex; gap: 0.5em; align-items: center; font-size: 0.8em; color: var(--muted); margin-bottom: 0.8em; }
+.pair-diag { font: 0.7em/1.4 ui-monospace, Consolas, monospace; color: var(--muted); margin-bottom: 0.8em; }
 .pair-actions { display: flex; gap: 12px; flex-wrap: wrap; }
 .pair-actions button {
   font: inherit; font-size: 0.85em; color: var(--text); background: #232a4a; border: 1px solid #3b4672;

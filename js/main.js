@@ -307,13 +307,8 @@ function stopLocal() {
 // ---------------- source: iPhone ----------------
 const pairPanel = new PairPanel({
   onUseLocalCamera: () => setSource('camera'),
-  onRelayChange: (relay) => {
-    prefs.phoneRelay = relay;
-    savePrefs();
-    app.phone.start({ relay });
-  },
+  onRetry: () => app.phone.start(),
 });
-pairPanel.setRelay(prefs.phoneRelay);
 
 let wasConnected = false;
 app.phone = new PhoneSource({
@@ -341,7 +336,7 @@ function setSource(src) {
     stopLocal();
     hideStatus();
     pairPanel.show(true);
-    app.phone.start({ relay: prefs.phoneRelay });
+    app.phone.start();
   } else {
     app.phone.stop();
     pairPanel.show(false);

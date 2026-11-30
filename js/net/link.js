@@ -17,16 +17,61 @@ const GOOGLE_STUN = [
   { urls: 'stun:stun1.l.google.com:19302' },
   { urls: 'stun:stun2.l.google.com:19302' },
 ];
-// PeerJS's free public TURN relay. Only used when the "relay" option is ticked: it forwards the
-// (small) landmark stream through PeerJS's server when a direct connection is blocked.
-const PEERJS_TURN = {
-  urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
-  username: 'peerjs',
-  credential: 'peerjsp',
-};
+// Note: PeerJS's old free TURN relay (eu-0/us-0.turn.peerjs.com) no longer exists in DNS, so no
+// relay is configured. Direct (STUN) connections only.
+export function iceConfig() {
+  return { iceServers: GOOGLE_STUN };
+}
 
-export function iceConfig(relay = false) {
-  return { iceServers: relay ? [...GOOGLE_STUN, PEERJS_TURN] : GOOGLE_STUN };
+// ---------------- connection diagnostics ----------------
+// Watches an RTCPeerConnection and reports which ICE candidate types each side found
+// (host = same network, srflx = public address via STUN, relay = TURN) and the ICE state.
+export function watchIce(pc, onUpdate) {
+  const local = new Set(), remote = new Set();
+  const t0 = performance.now();
+  let path = null;
+  const emit = () => onUpdate({
+    ice: pc.iceConnectionState,
+    seconds: Math.round((performance.now() - t0) / 1000),
+    local: [...local], remote: [...remote], path,
+  });
+  pc.addEventListener('icecandidate', (e) => { if (e.candidate?.type) { local.add(e.candidate.type); emit(); } });
+  pc.addEventListener('iceconnectionstatechange', emit);
+  const timer = setInterval(async () => {
+    if (pc.connectionState === 'closed' || pc.signalingState === 'closed') { clearInterval(timer); return; }
+    try {
+      const stats = await pc.getStats();
+      const byId = new Map();
+      stats.forEach((r) => byId.set(r.id, r));
+      stats.forEach((r) => {
+        if (r.type === 'local-candidate' && r.candidateType) local.add(r.candidateType);
+        if (r.type === 'remote-candidate' && r.candidateType) remote.add(r.candidateType);
+        if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) {
+          const l = byId.get(r.localCandidateId), rm = byId.get(r.remoteCandidateId);
+          path = `${l?.candidateType || '?'}→${rm?.candidateType || '?'}`;
+        }
+      });
+    } catch { /* ignore */ }
+    emit();
+  }, 1000);
+  emit();
+  return () => clearInterval(timer);
+}
+
+const NICE = { host: 'local network', srflx: 'internet (STUN)', prflx: 'internet', relay: 'relay' };
+export function describeIce(d) {
+  if (!d) return '';
+  const list = (a) => (a.length ? a.map((t) => NICE[t] || t).join(' + ') : 'nothing yet');
+  return `Direct link: ${d.ice} (${d.seconds}s) · this device offers: ${list(d.local)} · other device offers: ${list(d.remote)}`;
+}
+
+// Plain-language reason after a failed attempt, from what the candidates show.
+export function iceAdvice(d) {
+  if (!d) return '';
+  if (!d.local.includes('srflx')) return 'This device could not reach the Google STUN server, so its network is blocking direct connections.';
+  if (!d.remote.length) return 'No connection details arrived from the other device.';
+  if (!d.remote.includes('srflx') && !d.remote.includes('prflx')) return 'The other device could not reach the STUN server, so its network is blocking direct connections.';
+  return 'Both devices are online, but their networks would not let them connect directly (strict firewall or NAT, e.g. phone on mobile data, or Wi-Fi that isolates devices).';
 }
 
 export function newRoomCode(len = 5) {

@@ -2,6 +2,7 @@
 // QR code + room code + live status, with clear errors and the hotspot tip.
 
 import qrcode from '../../vendor/lib/qrcode.mjs';
+import { describeIce } from './link.js';
 
 const STATE_TEXT = {
   idle: '',
@@ -14,7 +15,7 @@ const STATE_TEXT = {
 };
 
 export class PairPanel {
-  constructor({ onUseLocalCamera, onRelayChange }) {
+  constructor({ onUseLocalCamera, onRetry }) {
     this.el = document.createElement('div');
     this.el.id = 'pairPanel';
     this.el.hidden = true;
@@ -31,8 +32,8 @@ export class PairPanel {
           <div class="pair-code">Room code <b></b></div>
           <div class="pair-url"></div>
           <div class="pair-status"></div>
+          <div class="pair-diag"></div>
           <div class="pair-error" hidden></div>
-          <label class="pair-relay"><input type="checkbox"> Use relay server if a direct connection is blocked</label>
           <div class="pair-actions">
             <button type="button" class="pair-retry">Retry</button>
             <button type="button" class="pair-local">Use this PC's camera instead</button>
@@ -43,8 +44,7 @@ export class PairPanel {
     document.body.appendChild(this.el);
     this.$ = (s) => this.el.querySelector(s);
     this.$('.pair-local').addEventListener('click', () => onUseLocalCamera());
-    this.$('.pair-retry').addEventListener('click', () => onRelayChange(this.$('.pair-relay input').checked));
-    this.$('.pair-relay input').addEventListener('change', (e) => onRelayChange(e.target.checked));
+    this.$('.pair-retry').addEventListener('click', () => onRetry());
     this._lastUrl = null;
 
     if (location.protocol !== 'https:') {
@@ -55,8 +55,6 @@ export class PairPanel {
         + 'into the phone page there.';
     }
   }
-
-  setRelay(on) { this.$('.pair-relay input').checked = on; }
 
   show(visible) { this.el.hidden = !visible; }
 
@@ -71,7 +69,11 @@ export class PairPanel {
       this.$('.pair-qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 12, scalable: true });
       this.$('.pair-url').textContent = url;
     }
-    this.$('.pair-status').textContent = STATE_TEXT[src.state] ?? src.state;
+    let text = STATE_TEXT[src.state] ?? src.state;
+    if (src.state === 'connecting' && src.attempts > 1) text += ` (attempt ${src.attempts})`;
+    this.$('.pair-status').textContent = text;
+    const showDiag = src.diag && ['connecting', 'error', 'reconnecting'].includes(src.state);
+    this.$('.pair-diag').textContent = showDiag ? describeIce(src.diag) : '';
     const err = this.$('.pair-error');
     err.hidden = src.state !== 'error';
     err.textContent = src.error;

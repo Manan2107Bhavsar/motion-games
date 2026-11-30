@@ -4,12 +4,11 @@ import { Tracker } from '../core/tracker.js';
 import { openCamera, stopCamera } from '../core/camera.js';
 import {
   PEER_PREFIX, iceConfig, loadPeerJs, openLandmarkChannel, encodeFrame, normalizeCode,
-  describePeerError, HOTSPOT_TIP,
+  describePeerError, HOTSPOT_TIP, watchIce, describeIce, iceAdvice,
 } from '../net/link.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const relay = params.get('relay') === '1';
 const video = $('cam');
 const preview = $('preview');
 const pg = preview.getContext('2d');
@@ -21,6 +20,8 @@ const CONNECTIONS = [
 ];
 const MAX_BUFFERED = 16 * 1024;   // skip frames rather than queue them if the link is slow
 const RETRY_MS = 3000;
+const SIGNAL_TIMEOUT_MS = 12000;  // reaching the PeerJS server
+const LINK_TIMEOUT_MS = 20000;    // direct link to the PC
 
 let code = normalizeCode(params.get('room'));
 let facing = localStorage.getItem('mg.phone.facing') || 'environment';
@@ -31,6 +32,9 @@ let sent = 0, sentPerSec = 0;
 let retryTimer = 0;
 let wakeLock = null;
 let camInfo = null;
+let attempts = 0;
+let diag = null;
+let stopIceWatch = null;
 
 $('code').value = code;
 
@@ -147,6 +151,8 @@ function scheduleRetry() {
 }
 
 function closeLink() {
+  stopIceWatch?.();
+  stopIceWatch = null;
   if (lm) { try { lm.close(); } catch { /* ignore */ } }
   lm = null;
   if (conn) { try { conn.close(); } catch { /* ignore */ } }
@@ -155,50 +161,73 @@ function closeLink() {
   peer = null;
 }
 
+// Steps: 1) reach the PeerJS server  2) find the PC's room  3) direct WebRTC link  4) streaming.
+// Each step has a timeout and a plain-language error; errors stay on screen while retrying.
 async function connect() {
   closeLink();
   if (!running) return;
-  status(`Connecting to PC (room ${code})…`);
+  attempts++;
+  const tries = attempts > 1 ? ` — attempt ${attempts}` : '';
+  status(`1/3 Reaching the connection server${tries}…`);
+  $('diag').textContent = '';
   const Peer = await loadPeerJs();
-  const p = new Peer({ config: iceConfig(relay), debug: 1 });
+  const p = new Peer({ config: iceConfig(), debug: 1 });
   peer = p;
+  let failed = false;
+  const fail = (statusText, errText, tip = true) => {
+    if (peer !== p || failed) return;
+    failed = true;
+    status(`${statusText} — retrying in ${RETRY_MS / 1000} s…`, 'bad');
+    showError(errText, tip);
+    scheduleRetry();
+  };
+
+  const signalTimer = setTimeout(() => {
+    if (!p.open) fail('Could not reach the connection server', 'The phone could not reach the PeerJS server (0.peerjs.com). Check the phone has internet.', false);
+  }, SIGNAL_TIMEOUT_MS);
 
   p.on('open', () => {
     if (peer !== p) return;
+    clearTimeout(signalTimer);
+    status(`2/3 Looking for the PC (room ${code})${tries}…`);
     const c = p.connect(PEER_PREFIX + code, {
       reliable: true,
       serialization: 'json',
       metadata: { device: navigator.platform || 'phone', facing },
     });
     conn = c;
-    const timer = setTimeout(() => {
+    const linkTimer = setTimeout(() => {
       if (conn === c && !c.open) {
-        showError('Found the PC, but a direct connection could not be made.');
-        status('Connection failed — retrying…', 'bad');
-        scheduleRetry();
+        fail('Direct connection failed', `Found the PC, but a direct connection could not be made. ${iceAdvice(diag)}`);
       }
-    }, 15000);
+    }, LINK_TIMEOUT_MS);
 
-    const watchIce = () => {
+    const watch = () => {
       const pc = c.peerConnection;
       if (!pc || pc._mgWatched) return;
       pc._mgWatched = true;
+      status(`3/3 Connecting directly to the PC${tries}…`);
+      stopIceWatch = watchIce(pc, (d) => {
+        if (conn !== c) return;
+        diag = d;
+        $('diag').textContent = describeIce(d) + (d.path ? ` · path ${d.path}` : '');
+      });
       pc.addEventListener('iceconnectionstatechange', () => {
         if (conn !== c) return;
         if (pc.iceConnectionState === 'failed') {
-          showError('The connection to the PC failed (the network blocks direct connections).');
-          status('Connection failed — retrying…', 'bad');
-          scheduleRetry();
+          fail('Direct connection failed', `The connection to the PC failed. ${iceAdvice(diag)}`);
         }
       });
     };
-    watchIce();
+    // PeerJS creates the RTCPeerConnection right after connect(); watch it as soon as it exists.
+    setTimeout(watch, 0);
 
     c.on('open', () => {
       if (conn !== c) return;
-      clearTimeout(timer);
-      watchIce();
+      clearTimeout(linkTimer);
+      watch();
       lm = openLandmarkChannel(c.peerConnection);
+      attempts = 0;
       showError('');
       status('✅ Connected — streaming hand tracking to the PC', 'ok');
       c.send({ t: 'hello', device: navigator.platform || 'phone', facing, videoW: camInfo?.width, videoH: camInfo?.height });
@@ -206,26 +235,27 @@ async function connect() {
     c.on('data', (msg) => onControl(c, msg));
     c.on('close', () => {
       if (conn !== c) return;
-      status('PC disconnected — reconnecting…', 'bad');
       lm = null;
-      scheduleRetry();
+      fail('PC disconnected', 'The PC page closed the connection (page reloaded, or switched to another source).', false);
     });
     c.on('error', (err) => {
       if (conn !== c) return;
-      showError(describePeerError(err));
-      scheduleRetry();
+      fail('Connection problem', describePeerError(err));
     });
   });
 
   p.on('error', (err) => {
     if (peer !== p) return;
-    showError(describePeerError(err), err.type !== 'peer-unavailable');
-    status(err.type === 'peer-unavailable' ? 'PC not found — retrying…' : 'Connection problem — retrying…', 'bad');
-    scheduleRetry();
+    clearTimeout(signalTimer);
+    if (err.type === 'peer-unavailable') {
+      fail('PC not found', `No PC is waiting with room code ${code}. Check the code, and keep the PC page open on the Phone camera screen.`, false);
+    } else {
+      fail('Connection problem', describePeerError(err));
+    }
   });
   p.on('disconnected', () => {
     // Lost the signaling server; an already-open data connection keeps working.
-    if (peer === p && !conn?.open) scheduleRetry();
+    if (peer === p && !conn?.open) fail('Lost the connection server', 'The phone lost its connection to the PeerJS server.', false);
   });
 }
 
@@ -246,7 +276,8 @@ function onControl(c, msg) {
 async function start() {
   code = normalizeCode($('code').value);
   if (code.length < 4) { $('code').focus(); return; }
-  history.replaceState(null, '', `?room=${code}${relay ? '&relay=1' : ''}`);
+  history.replaceState(null, '', `?room=${code}`);
+  attempts = 0;
   $('setup').hidden = true;
   $('live').hidden = false;
   running = true;

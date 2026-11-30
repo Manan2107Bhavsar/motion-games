@@ -41,7 +41,8 @@ On the phone you can tap **🔄 Switch camera** to swap between the back and fro
 **If it won't connect:**
 
 - The PC shows the reason. The most common one is that school or office networks block direct device-to-device connections. **Try connecting the PC to the iPhone hotspot** (iPhone: Settings › Personal Hotspot; PC: pick it in the Wi-Fi list). Then retry.
-- Or tick **"Use relay server if a direct connection is blocked"** on the PC pairing screen. The hand data then goes through PeerJS's free relay server. It adds a little delay, but it works through most firewalls.
+- Both screens show which step is stuck: (1) connection server, (2) finding the PC, (3) direct link. They also show what each device "offers": *local network* and/or *internet (STUN)*. If the direct link never connects, the two networks don't allow device-to-device connections; use the hotspot. Phone and PC on the same hotspot connect over the local network, which is also the lowest-latency option.
+- PeerJS's old free relay (TURN) server no longer exists, so there is no relay fallback.
 - If the phone screen locks, the stream stops. Wake Lock normally prevents this; if it doesn't, set iPhone Settings › Display & Brightness › Auto-Lock to **Never** while playing.
 
 ## 3. Publish to GitHub Pages (no install needed)
